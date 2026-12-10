@@ -52,7 +52,15 @@ jobs:
           sudo unzip -q /tmp/g.zip -d /opt
           /opt/gradle-8.5/bin/gradle wrapper --gradle-version 8.5
           chmod +x gradlew
-          ./gradlew --version
+          # Maven Central rate-limits (HTTP 429) AGP dependency downloads on
+          # the first Gradle invocation; retry it up to 3 times with a delay.
+          ok=0
+          for i in 1 2 3; do
+            if ./gradlew --version; then ok=1; break; fi
+            echo "gradlew --version attempt $i failed; retrying in 60s..."
+            sleep 60
+          done
+          test "$ok" = 1
 
       - name: Build injector executable (prebuilt -> jniLibs)
         run: |
@@ -71,7 +79,14 @@ jobs:
 
       - name: Assemble release APK
         run: |
-          ./gradlew :root-apk:assembleRelease --no-daemon --stacktrace
+          # Same Maven Central 429 retry as above for the Gradle build.
+          ok=0
+          for i in 1 2 3; do
+            if ./gradlew :root-apk:assembleRelease --no-daemon --stacktrace; then ok=1; break; fi
+            echo "assembleRelease attempt $i failed; retrying in 60s..."
+            sleep 60
+          done
+          test "$ok" = 1
           mkdir -p dist
           find root-apk/build/outputs/apk -name '*.apk' -exec cp -v {} dist/ \;
           ls -la dist/
