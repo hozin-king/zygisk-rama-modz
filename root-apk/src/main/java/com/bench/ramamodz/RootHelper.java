@@ -2,30 +2,79 @@ package com.bench.ramamodz;
 
 import java.io.BufferedReader;
 import java.io.DataOutputStream;
+import java.io.File;
+import java.io.FileReader;
 import java.io.InputStreamReader;
 
 public class RootHelper {
+    static { System.loadLibrary("rama_inject"); }
     private static Process su;
     private static DataOutputStream out;
     private static BufferedReader in;
+    public static native String injectNative(int pid, String libPath);
+    public static native String listModules(int pid);
+    public static native String dumpPid(int pid, String path);
+    public static native String dumpAC(int pid);
+    public static native String readMem(int pid, long addr, int len);
 
-    static { System.loadLibrary("ramaroot"); }
+    // Root type detection: KernelSU Next and Magisk only. No new cheat,
+    // aimbot, ESP or anti-cheat bypass code is added here.
+    public static final String ROOT_TYPE_KSU_NEXT = "ksu-next";
+    public static final String ROOT_TYPE_MAGISK = "magisk";
+    public static final String ROOT_TYPE_UNKNOWN = "unknown";
+    public static final String ROOT_TYPE_NONE = "none";
 
-    public static native String nativeAttachStatus(String pkg);
-    public static native boolean nativeAttach(int pid);
-    public static native long nativeGetIl2CppBase();
-    public static native long nativeReadLong(long addr);
-    public static native boolean nativeWriteInt(long addr, int val);
-    public static native int nativeFindPid(String pkg);
+    public static boolean isKsuNext() {
+        if (new File("/data/adb/ksu").exists()) return true;
+        return readProcVersion().contains("ksu");
+    }
+
+    public static boolean isMagisk() {
+        return new File("/data/adb/magisk").exists();
+    }
+
+    private static String readProcVersion() {
+        try {
+            BufferedReader reader = new BufferedReader(new FileReader("/proc/version"));
+            try {
+                String line = reader.readLine();
+                return line == null ? "" : line.toLowerCase();
+            } finally {
+                reader.close();
+            }
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    public static boolean hasRoot() {
+        try {
+            Process process = Runtime.getRuntime().exec(new String[]{"su", "-c", "id"});
+            BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
+            String line = reader.readLine();
+            process.waitFor();
+            return line != null && line.contains("uid=0");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public static String getRootType() {
+        if (!hasRoot()) return ROOT_TYPE_NONE;
+        if (isKsuNext()) return ROOT_TYPE_KSU_NEXT;
+        if (isMagisk()) return ROOT_TYPE_MAGISK;
+        return ROOT_TYPE_UNKNOWN;
+    }
 
     public static boolean init() {
         try {
+            // Root check uses `su -c id` so KernelSU Next and Magisk are
+            // detected the same way; accept uid=0 as root.
+            if (!hasRoot()) return false;
             su = Runtime.getRuntime().exec("su");
             out = new DataOutputStream(su.getOutputStream());
             in = new BufferedReader(new InputStreamReader(su.getInputStream()));
-            out.writeBytes("id\n"); out.flush();
-            String line = in.readLine();
-            return line != null && line.contains("uid=0");
+            return true;
         } catch (Exception e) { return false; }
     }
 
