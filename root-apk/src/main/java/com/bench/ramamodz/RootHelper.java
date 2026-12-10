@@ -102,6 +102,16 @@ public class RootHelper {
         try { return Integer.parseInt(out.trim()) > 0; } catch (Exception e) { return false; }
     }
 
+    // Status helper expected by OverlayService. Implemented with the
+    // existing pid/maps helpers (not a JNI call): OK when the game
+    // process is running and libil2cpp.so is mapped, otherwise FAIL.
+    public static String nativeAttachStatus(String pkg) {
+        int pid = findPidRoot(pkg);
+        if (pid <= 0) return "FAIL no pid: " + pkg;
+        if (mapsHas(pid, "libil2cpp.so")) return "OK attached pid=" + pid;
+        return "FAIL libil2cpp not loaded pid=" + pid;
+    }
+
     public static String injectSo(android.content.Context ctx, String pkg) {
         try {
             int pid = findPidRoot(pkg);
